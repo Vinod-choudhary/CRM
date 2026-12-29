@@ -1,0 +1,96 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+!deployment/windows/.env.production.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / build output
+node_modules/
+dist/
+build/
+coverage/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime logs and local databases
+*.log
+*.sqlite
+*.sqlite3
+backend/ioft_test.db
+
+# Private uploaded content and backups
+backend/private_uploads/
+private_uploads/
+*.backup
+*.dump
+*.bak
+*.zip
+
+# Temporary and editor files
+*.tmp
+*.swp
+*.before-*.bak
+
+note
+
+# Additional deployment security exclusions
+*.pre-production-backup
+*.pre-db-backup
+*.pre-*-backup
+*.backup
+*.dump
+*.bak
+*.zip
+*.db
+*.sqlite
+*.sqlite3
+
+# Local evidence and verification artifacts
+test-evidence/
+verification-logs/
+
+# Private CRM storage
+backend/uploads/
+backend/private_uploads/
+uploads/
+private_uploads/
+
+# Additional deployment security exclusions
+*.pre-production-backup
+*.pre-db-backup
+*.pre-*-backup
+*.backup
+*.dump
+*.bak
+*.zip
+*.db
+*.sqlite
+*.sqlite3
+
+# Local evidence and verification artifacts
+test-evidence/
+verification-logs/
+
+# Private CRM storage
+backend/uploads/
+backend/private_uploads/
+uploads/
+private_uploads/
+
+# Temporary patch and release artifacts
+README-APPLY.txt
+README.txt
+SHA256_MANIFEST.txt
