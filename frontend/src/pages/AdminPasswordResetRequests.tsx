@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ShieldCheck, Clock3, CheckCircle2, AlertCircle, Eye, EyeOff } from "lucide-react";
 import axios from "axios";
 import api from "../services/api";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 interface ResetRequest {
   id: number; user_id: number; full_name: string; email: string; role: string;
@@ -43,6 +44,7 @@ export default function AdminPasswordResetRequests() {
     finally { setLoading(false); }
   }, [requestId]);
 
+  useAutoRefresh(loadRequests);
   useEffect(() => { void loadRequests(); }, [loadRequests]);
 
   const submitReset = async (event: FormEvent<HTMLFormElement>) => {

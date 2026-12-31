@@ -1,6 +1,8 @@
 from datetime import date, datetime, time
 from typing import Literal, Optional, Annotated
 
+from app.core.field_validation import Phone10, PersonName
+
 from pydantic import (
     model_validator,
     BaseModel,
@@ -27,23 +29,9 @@ TrainerLifecycleStatus = Literal["ACTIVE", "INACTIVE", "ARCHIVED"]
 # REUSABLE VALIDATION TYPES
 # ============================================================
 
-TrainerName = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True,
-        min_length=2,
-        max_length=150,
-    ),
-]
+TrainerName = PersonName
 
-TrainerPhone = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True,
-        min_length=7,
-        max_length=20,
-    ),
-]
+TrainerPhone = Phone10
 
 TrainerQualification = Annotated[
     str,
@@ -104,41 +92,24 @@ class TrainerBase(BaseModel):
 # ============================================================
 
 class TrainerCreate(TrainerBase):
-    """
-    Schema for creating a new trainer profile.
+    """Create a trainer profile using the selected trainer type."""
 
-    A trainer can optionally be linked to a User login account.
-    """
+    email: EmailStr
+    phone: TrainerPhone
+    country: str = Field(min_length=2, max_length=100)
+    state: str = Field(min_length=2, max_length=100)
+    organisation: str = Field(min_length=2, max_length=200)
+    designation: str = Field(min_length=2, max_length=150)
 
-    user_id: Optional[int] = Field(
-        default=None,
-        gt=0,
-    )
-
-    create_linked_user: bool = False
-    linked_user_password: Optional[str] = Field(
-        default=None,
-        min_length=8,
-        max_length=128,
-    )
+    user_id: Optional[int] = Field(default=None, gt=0)
 
     @model_validator(mode="after")
-    def validate_linked_user_creation(self):
-        if self.create_linked_user:
-            if self.user_id is not None:
-                raise ValueError(
-                    "Select an existing user or create a new one, not both."
-                )
-            if not self.email:
-                raise ValueError(
-                    "An email address is required when creating a linked CRM user."
-                )
-            if not self.linked_user_password:
-                raise ValueError(
-                    "A password is required when creating a linked CRM user."
-                )
+    def validate_trainer_account_link(self):
+        if self.trainer_type == "INTERNAL" and self.user_id is None:
+            raise ValueError("Select an existing CRM TRAINER account for an internal trainer.")
+        if self.trainer_type in {"EXTERNAL", "FREELANCE"} and self.user_id is not None:
+            raise ValueError("External and freelance trainers cannot be linked to a CRM account.")
         return self
-
 
 
 # ============================================================

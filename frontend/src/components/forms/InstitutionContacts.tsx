@@ -128,35 +128,32 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
 function validateContact(form: ContactFormData): string | null {
   const fullName = form.full_name.trim();
 
-  if (fullName.length < 2 || fullName.length > 150) {
-    return "Contact name must contain between 2 and 150 characters.";
+  if (fullName.length < 4 || fullName.length > 25) {
+    return "Contact name must contain between 4 and 25 characters.";
   }
 
-  if (form.designation.trim().length > 100) {
-    return "Designation cannot exceed 100 characters.";
+  if (form.designation.trim().length < 2 || form.designation.trim().length > 100) {
+    return "Designation is required and must contain between 2 and 100 characters.";
   }
 
-  if (form.department.trim().length > 100) {
-    return "Department cannot exceed 100 characters.";
+  if (form.department.trim().length < 2 || form.department.trim().length > 100) {
+    return "Department is required and must contain between 2 and 100 characters.";
   }
 
-  if (form.email.trim()) {
-    const email = form.email.trim();
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (email.length > 254 || !emailPattern.test(email)) {
-      return "Enter a valid email address.";
-    }
+  const email = form.email.trim();
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!email || email.length > 254 || !emailPattern.test(email)) {
+    return "A valid email address is required.";
   }
 
-  for (const [label, value] of [
-    ["Phone number", form.phone],
-    ["Alternate phone number", form.alternate_phone],
-  ]) {
-    const trimmed = value.trim();
-    if (trimmed && (trimmed.length < 7 || trimmed.length > 20)) {
-      return `${label} must contain between 7 and 20 characters.`;
-    }
+  const phone = form.phone.trim();
+  if (!/^[0-9]{10}$/.test(phone)) {
+    return "Phone number is required and must contain exactly 10 digits (numbers only).";
+  }
+
+  const alternatePhone = form.alternate_phone.trim();
+  if (alternatePhone && !/^[0-9]{10}$/.test(alternatePhone)) {
+    return "Alternate phone number must contain exactly 10 digits (numbers only).";
   }
 
   if (form.preferred_communication.trim().length > 30) {
@@ -173,10 +170,10 @@ function validateContact(form: ContactFormData): string | null {
 function toPayload(form: ContactFormData) {
   return {
     full_name: form.full_name.trim(),
-    designation: form.designation.trim() || null,
-    department: form.department.trim() || null,
-    email: form.email.trim().toLowerCase() || null,
-    phone: form.phone.trim() || null,
+    designation: form.designation.trim(),
+    department: form.department.trim(),
+    email: form.email.trim().toLowerCase(),
+    phone: form.phone.trim(),
     alternate_phone: form.alternate_phone.trim() || null,
     is_primary: form.is_primary,
     preferred_communication: form.preferred_communication.trim() || null,
@@ -785,8 +782,8 @@ export default function InstitutionContacts({
                   <input
                     type="text"
                     required
-                    minLength={2}
-                    maxLength={150}
+                    minLength={4}
+                    maxLength={25}
                     value={form.full_name}
                     onChange={(event) => updateFormField("full_name", event.target.value)}
                     placeholder="Enter contact person's name"
@@ -794,9 +791,11 @@ export default function InstitutionContacts({
                   />
                 </FormField>
 
-                <FormField label="Designation">
+                <FormField label="Designation" required>
                   <input
                     type="text"
+                    required
+                    minLength={2}
                     maxLength={100}
                     value={form.designation}
                     onChange={(event) => updateFormField("designation", event.target.value)}
@@ -805,9 +804,11 @@ export default function InstitutionContacts({
                   />
                 </FormField>
 
-                <FormField label="Department">
+                <FormField label="Department" required>
                   <input
                     type="text"
+                    required
+                    minLength={2}
                     maxLength={100}
                     value={form.department}
                     onChange={(event) => updateFormField("department", event.target.value)}
@@ -816,9 +817,10 @@ export default function InstitutionContacts({
                   />
                 </FormField>
 
-                <FormField label="Email Address">
+                <FormField label="Email Address" required>
                   <input
                     type="email"
+                    required
                     maxLength={254}
                     value={form.email}
                     onChange={(event) => updateFormField("email", event.target.value)}
@@ -827,12 +829,16 @@ export default function InstitutionContacts({
                   />
                 </FormField>
 
-                <FormField label="Phone Number">
+                <FormField label="Phone Number" required>
                   <input
                     type="tel"
-                    maxLength={20}
+                    required
+                    minLength={10}
+                    maxLength={10}
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
                     value={form.phone}
-                    onChange={(event) => updateFormField("phone", event.target.value)}
+                    onChange={(event) => updateFormField("phone", event.target.value.replace(/[^0-9]/g, "").slice(0, 10))}
                     placeholder="Enter phone number"
                     className={inputClass}
                   />
@@ -841,9 +847,11 @@ export default function InstitutionContacts({
                 <FormField label="Alternate Phone Number">
                   <input
                     type="tel"
-                    maxLength={20}
+                    maxLength={10}
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
                     value={form.alternate_phone}
-                    onChange={(event) => updateFormField("alternate_phone", event.target.value)}
+                    onChange={(event) => updateFormField("alternate_phone", event.target.value.replace(/[^0-9]/g, "").slice(0, 10))}
                     placeholder="Enter alternate number"
                     className={inputClass}
                   />

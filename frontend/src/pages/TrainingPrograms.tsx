@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 type ProgramStatus = "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED";
 type InstitutionType = "SCHOOL" | "COLLEGE";
@@ -153,10 +154,17 @@ export default function TrainingPrograms() {
   const canRecordAttendance = ["ADMIN", "TRAINER_COORDINATOR", "TRAINER"].includes(role);
 
   const [programs, setPrograms] = useState<Program[]>([]);
+  const [isOtherCategory, setIsOtherCategory] = useState(false);
+  const [otherCategory, setOtherCategory] = useState("");
   const [programOptions, setProgramOptions] = useState<Program[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [sessions, setSessions] = useState<TrainingSession[]>([]);
   const [institutions, setInstitutions] = useState<Institution[]>([]);
+  const categoryOptions = useMemo(() => {
+    let saved: string[] = [];
+    try { saved = JSON.parse(window.localStorage.getItem("ioft_training_program_categories") || "[]"); } catch { saved = []; }
+    return [...new Set([...programs.map(item => item.program_category || ""), ...saved].map(value => value.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  }, [programs]);
   const [schoolPartnerships, setSchoolPartnerships] = useState<SchoolPartnership[]>([]);
   const [collegeEngagements, setCollegeEngagements] = useState<CollegeEngagement[]>([]);
   const [schoolAcademicYears, setSchoolAcademicYears] = useState<SchoolAcademicYear[]>([]);
@@ -273,6 +281,8 @@ export default function TrainingPrograms() {
     }
   }, []);
 
+  useAutoRefresh(fetchPrograms);
+
   useEffect(() => { void Promise.resolve().then(fetchPrograms); }, [fetchPrograms]);
   useEffect(() => { void Promise.resolve().then(fetchInstitutions); }, [fetchInstitutions]);
   useEffect(() => { void Promise.resolve().then(fetchCollaborations); }, [fetchCollaborations]);
@@ -386,6 +396,8 @@ export default function TrainingPrograms() {
   function openCreate() {
     setEditing(null);
     setForm(emptyForm);
+    setIsOtherCategory(false);
+    setOtherCategory("");
     setError("");
     setShowForm(true);
   }
@@ -405,6 +417,8 @@ export default function TrainingPrograms() {
       end_date: program.end_date?.slice(0, 10) || "",
       program_status: program.program_status,
     });
+    setIsOtherCategory(false);
+    setOtherCategory("");
     setError("");
     setShowForm(true);
   }
@@ -417,15 +431,22 @@ export default function TrainingPrograms() {
       program_name: form.program_name.trim(),
       program_code: form.program_code.trim(),
       description: form.description.trim() || null,
-      program_category: form.program_category.trim() || null,
-      institution_id: form.institution_id ? Number(form.institution_id) : null,
+      program_category: (isOtherCategory ? otherCategory : form.program_category).trim(),
+      institution_id: Number(form.institution_id),
       school_partnership_academic_year_id: form.school_partnership_academic_year_id ? Number(form.school_partnership_academic_year_id) : null,
       college_engagement_id: form.college_engagement_id ? Number(form.college_engagement_id) : null,
-      start_date: form.start_date || null,
+      start_date: form.start_date,
       end_date: form.end_date || null,
       program_status: form.program_status,
     };
     try {
+      const category = String(payload.program_category || "").trim();
+      if (category) {
+        const savedCategories: string[] = JSON.parse(window.localStorage.getItem("ioft_training_program_categories") || "[]");
+        if (!savedCategories.some(item => item.toLowerCase() === category.toLowerCase())) {
+          window.localStorage.setItem("ioft_training_program_categories", JSON.stringify([...savedCategories, category]));
+        }
+      }
       if (editing) {
         const { program_status, ...updates } = payload;
         await api.put(`/training/programs/${editing.id}`, updates);
@@ -884,19 +905,19 @@ export default function TrainingPrograms() {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={label}>Program name *<input required minLength={2} maxLength={200} className={input} value={form.program_name} onChange={e => setForm({...form,program_name:e.target.value})} placeholder="e.g. Applied AI and Machine Learning"/></label>
           <label className={label}>Program code *<input required minLength={2} maxLength={50} pattern="[A-Za-z0-9_-]+" title="Use letters, numbers, hyphens or underscores only." className={input} value={form.program_code} onChange={e => setForm({...form,program_code:e.target.value.toUpperCase()})} placeholder="e.g. AI-2026-01"/></label>
-          <label className={label}>Program category<input minLength={2} maxLength={100} className={input} value={form.program_category} onChange={e => setForm({...form,program_category:e.target.value})} placeholder="e.g. Artificial Intelligence"/></label>
-          <label className={label}>Institution (optional)<select className={input} value={form.institution_id} onChange={e => setForm({...form,institution_id:e.target.value,school_partnership_id:"",school_partnership_academic_year_id:"",college_engagement_id:""})}><option value="">No institution linked</option>{institutions.map(i => <option key={i.id} value={i.id}>{i.name} · {titleCase(i.institution_type)}</option>)}</select></label>
+          <label className={label}>Program category *<select required className={input} value={isOtherCategory ? "__OTHER__" : form.program_category} onChange={e => { const value = e.target.value; setIsOtherCategory(value === "__OTHER__"); setOtherCategory(""); setForm({...form,program_category:value === "__OTHER__" ? "" : value}); }}><option value="">Select program category</option>{categoryOptions.map(category => <option key={category} value={category}>{category}</option>)}<option value="__OTHER__">Other</option></select>{isOtherCategory && <input required minLength={2} maxLength={100} className={input} value={otherCategory} onChange={e => setOtherCategory(e.target.value)} placeholder="Enter new program category"/>}</label>
+          <label className={label}>Institution *<select required className={input} value={form.institution_id} onChange={e => setForm({...form,institution_id:e.target.value,school_partnership_id:"",school_partnership_academic_year_id:"",college_engagement_id:""})}><option value="">Select institution</option>{institutions.map(i => <option key={i.id} value={i.id}>{i.name} · {titleCase(i.institution_type)}</option>)}</select></label>
           {form.institution_id && institutionMap.get(Number(form.institution_id))?.institution_type === "SCHOOL" && <>
             <label className={label}>School partnership<select className={input} value={form.school_partnership_id} onChange={e => setForm({...form,school_partnership_id:e.target.value,school_partnership_academic_year_id:"",college_engagement_id:""})}><option value="">Select partnership</option>{schoolPartnerships.filter(item => item.institution_id === Number(form.institution_id)).map(item => <option key={item.id} value={item.id}>{item.partnership_name}</option>)}</select></label>
             <label className={label}>Partnership academic year<select className={input} value={form.school_partnership_academic_year_id} onChange={e => setForm({...form,school_partnership_academic_year_id:e.target.value,college_engagement_id:""})}><option value="">No academic year linked</option>{schoolAcademicYears.filter(year => year.school_partnership_id === Number(form.school_partnership_id)).map(year => <option key={year.id} value={year.id}>{year.academic_year}</option>)}</select></label>
           </>}
           {form.institution_id && institutionMap.get(Number(form.institution_id))?.institution_type === "COLLEGE" && <label className={label}>College engagement<select className={input} value={form.college_engagement_id} onChange={e => setForm({...form,college_engagement_id:e.target.value,school_partnership_id:"",school_partnership_academic_year_id:""})}><option value="">No engagement linked</option>{collegeEngagements.filter(item => item.institution_id === Number(form.institution_id)).map(item => <option key={item.id} value={item.id}>{item.engagement_name}{item.academic_year ? ` · ${item.academic_year}` : ""}</option>)}</select></label>}
-          <label className={label}>Start date<input type="date" className={input} value={form.start_date} onChange={e => setForm({...form,start_date:e.target.value})}/></label>
+          <label className={label}>Start date *<input required type="date" className={input} value={form.start_date} onChange={e => setForm({...form,start_date:e.target.value,end_date:e.target.value && form.end_date && form.end_date < e.target.value ? "" : form.end_date})}/></label>
           <label className={label}>End date<input type="date" min={form.start_date || undefined} className={input} value={form.end_date} onChange={e => setForm({...form,end_date:e.target.value})}/></label>
           {!editing && <label className={label}>Initial status<select className={input} value={form.program_status} onChange={e => setForm({...form,program_status:e.target.value as ProgramStatus})}><option value="DRAFT">Draft</option><option value="ACTIVE">Active</option></select></label>}
         </div>
         <label className={label}>Description<textarea rows={4} maxLength={10000} className={input} value={form.description} onChange={e => setForm({...form,description:e.target.value})} placeholder="Describe objectives, coverage and expected outcomes."/></label>
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">Cancel</button><button disabled={saving || (!!form.end_date && !!form.start_date && form.end_date < form.start_date)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : editing ? "Save changes" : "Create program"}</button></div>
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">Cancel</button><button disabled={saving || !form.start_date || !form.institution_id || !(isOtherCategory ? otherCategory.trim() : form.program_category.trim()) || (!!form.end_date && !!form.start_date && form.end_date < form.start_date)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : editing ? "Save changes" : "Create program"}</button></div>
       </form>
     </Modal>}
     {showBatchForm && <Modal onClose={() => setShowBatchForm(false)}>

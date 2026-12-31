@@ -1,6 +1,8 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
+from app.core.field_validation import Phone10, PersonName
+
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -15,14 +17,7 @@ from pydantic import (
 # REUSABLE VALIDATION TYPES
 # ============================================================
 
-ContactName = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True,
-        min_length=2,
-        max_length=150,
-    ),
-]
+ContactName = PersonName
 
 ContactDesignation = Annotated[
     str,
@@ -42,14 +37,7 @@ ContactDepartment = Annotated[
     ),
 ]
 
-ContactPhone = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True,
-        min_length=7,
-        max_length=20,
-    ),
-]
+ContactPhone = Phone10
 
 PreferredCommunication = Annotated[
     str,
@@ -81,10 +69,10 @@ class InstitutionContactCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     full_name: ContactName
-    designation: ContactDesignation | None = None
-    department: ContactDepartment | None = None
-    email: EmailStr | None = None
-    phone: ContactPhone | None = None
+    designation: ContactDesignation
+    department: ContactDepartment
+    email: EmailStr
+    phone: ContactPhone
     alternate_phone: ContactPhone | None = None
     is_primary: bool = False
     preferred_communication: PreferredCommunication | None = None
@@ -93,9 +81,6 @@ class InstitutionContactCreate(BaseModel):
     notes: ContactNotes | None = None
 
     @field_validator(
-        "designation",
-        "department",
-        "phone",
         "alternate_phone",
         "preferred_communication",
         "notes",
@@ -109,13 +94,18 @@ class InstitutionContactCreate(BaseModel):
 
         return value
 
+    @field_validator("designation", "department", "phone", mode="before")
+    @classmethod
+    def normalize_required_contact_strings(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
     @field_validator("email", mode="before")
     @classmethod
     def normalize_email(cls, value):
         if isinstance(value, str):
-            value = value.strip().lower()
-            return value if value else None
-
+            return value.strip().lower()
         return value
 
 

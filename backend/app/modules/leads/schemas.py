@@ -130,6 +130,25 @@ class LeadCreate(LeadBase):
     2. An institution not yet registered through institution_name.
     """
 
+    # Required fields for every newly created lead.
+    contact_person: ContactPerson
+    contact_number: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            pattern=r"^[0-9]{10}$",
+        ),
+    ]
+    email: EmailStr
+    lead_source: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=100,
+        ),
+    ]
+
     assigned_employee_id: Optional[int] = Field(
         default=None,
         gt=0,

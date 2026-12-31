@@ -50,7 +50,7 @@ interface InstitutionImportPanelProps {
 }
 
 const TEMPLATES: Record<ImportType, string> = {
-  institutions: "name,institution_type,state,district,city,official_name,website,official_email,phone,alternate_phone,country,locality,pincode,address,source,assigned_employee_id,notes\nExample School,SCHOOL,Maharashtra,Mumbai Suburban,Mumbai,,,,,,India,,,,,,",
+  institutions: 'name,institution_type,state,district,city,official_name,website,official_email,phone,alternate_phone,country,locality,pincode,address,source,assigned_employee_id,notes\nExample School,SCHOOL,Maharashtra,Mumbai Suburban,Mumbai,Example School,,office@example-school.edu.in,9876543210,,India,Andheri,400001,"123 Main Road Mumbai",DIRECT_OUTREACH,,',
   contacts: "institution_id,full_name,designation,department,email,phone,alternate_phone,is_primary,preferred_communication,decision_making_authority,contact_status,notes\n1,Example Contact,Principal,Administration,contact@example.com,9876543210,,true,EMAIL,false,ACTIVE,",
 };
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Activity, Download, RefreshCw, ShieldCheck } from "lucide-react";
 import api from "../services/api";
 import { getApiErrorMessage } from "../services/apiError";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 type AuditRecord = {
   id: number;
@@ -44,6 +45,7 @@ export default function DocumentAudit() {
     }
   }, []);
 
+  useAutoRefresh(load);
   useEffect(() => { void load(); }, [load]);
 
   const exportCsv = async () => {

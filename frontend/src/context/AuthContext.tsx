@@ -98,7 +98,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ==========================================================
 
   const login = async (email: string, password: string): Promise<void> => {
-    setIsLoading(true);
+    // Do not toggle the global session-bootstrap isLoading state here.
+    // Public/protected route guards may use it to swap/unmount route content.
+    // Login.tsx manages its own local submission state instead.
 
     try {
       const response = await api.post<LoginResponse>("/auth/login", {
@@ -122,8 +124,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem("ioft_user");
       setUser(null);
       throw error;
-    } finally {
-      setIsLoading(false);
     }
   };
 

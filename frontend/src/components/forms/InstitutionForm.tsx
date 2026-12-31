@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { X, Building2, Loader2 } from "lucide-react";
 import api from "../../services/api";
+import { countryStateOptions } from "../../data/countryStates";
 import { getApiErrorMessage } from "../../services/apiError";
 
 type InstitutionType = "SCHOOL" | "COLLEGE";
@@ -177,9 +178,16 @@ function Field({
         name={name}
         type={type}
         value={value}
-        onChange={onChange}
+        onChange={(event) => {
+          if (name === "phone" || name === "alternate_phone") {
+            event.target.value = event.target.value.replace(/[^0-9]/g, "").slice(0, 10);
+          }
+          onChange(event);
+        }}
         placeholder={placeholder}
-        maxLength={maxLength}
+        maxLength={name === "phone" || name === "alternate_phone" ? 10 : maxLength}
+        inputMode={name === "phone" || name === "alternate_phone" ? "numeric" : undefined}
+        pattern={name === "phone" || name === "alternate_phone" ? "[0-9]{10}" : undefined}
         required={required}
         className={inputClass}
       />
@@ -227,7 +235,7 @@ export default function InstitutionForm({
     phone: institution?.phone ?? "",
     alternate_phone: institution?.alternate_phone ?? "",
     country: institution?.country ?? "India",
-    state: institution?.state ?? "",
+    state: institution?.state === "Mahārāshtra" ? "Maharashtra" : (institution?.state ?? "Maharashtra"),
     district: institution?.district ?? "",
     city: institution?.city ?? "",
     locality: institution?.locality ?? "",
@@ -271,6 +279,7 @@ export default function InstitutionForm({
   const [employeesLoading, setEmployeesLoading] = useState(false);
   const [employeesError, setEmployeesError] = useState("");
   const [employeesRefresh, setEmployeesRefresh] = useState(0);
+  const selectedCountryStates = countryStateOptions.find((item) => item.name === form.country)?.states ?? [];
 
   useEffect(() => {
     let active = true;
@@ -350,18 +359,30 @@ export default function InstitutionForm({
       setError("Institution name cannot exceed 200 characters.");
       return false;
     }
-    if (form.pincode.trim() && !/^[0-9]{6}$/.test(form.pincode.trim())) {
+    if (!form.official_name.trim()) {
+      setError("Official institution name is required.");
+      return false;
+    }
+    if (!form.website.trim() ||
+      !/^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/.*)?$/i.test(form.website.trim())) {
+      setError("Please enter a valid website URL.");
+      return false;
+    }
+    if (!form.pincode.trim() || !/^[0-9]{6}$/.test(form.pincode.trim())) {
       setError("Please enter a valid 6-digit PIN code.");
       return false;
     }
-    if (form.official_email.trim() &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.official_email.trim())) {
-      setError("Please enter a valid official email address.");
+    if (!/^[0-9]{10}$/.test(form.phone.trim())) {
+      setError("Contact number must contain exactly 10 digits.");
       return false;
     }
-    if (form.website.trim() &&
-      !/^(https?:\/\/)?([\w-]+\.)+[\w-]{2,}(\/.*)?$/i.test(form.website.trim())) {
-      setError("Please enter a valid website URL.");
+    if (!form.address.trim()) {
+      setError("Complete address is required.");
+      return false;
+    }
+    if (!form.official_email.trim() ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.official_email.trim())) {
+      setError("Please enter a valid official email address.");
       return false;
     }
     const strength = form.institution_type === "SCHOOL"
@@ -511,12 +532,22 @@ export default function InstitutionForm({
                   </select>
                 </div>
                 <Field label="Institution Name" name="name" value={form.name} onChange={handleChange} required maxLength={200} placeholder="Enter institution name" />
-                <Field label="Official Institution Name" name="official_name" value={form.official_name} onChange={handleChange} maxLength={255} />
-                <Field label="Website" name="website" value={form.website} onChange={handleChange} placeholder="https://example.edu.in" maxLength={255} />
-                <Field label="Official Email" name="official_email" value={form.official_email} onChange={handleChange} type="email" />
-                <Field label="Contact Number" name="phone" value={form.phone} onChange={handleChange} maxLength={20} />
-                <Field label="Alternate Contact Number" name="alternate_phone" value={form.alternate_phone} onChange={handleChange} maxLength={20} />
-                <Field label="Country" name="country" value={form.country} onChange={handleChange} required maxLength={100} />
+                <Field label="Official Institution Name" name="official_name" value={form.official_name} onChange={handleChange} required maxLength={255} />
+                <Field label="Website" name="website" value={form.website} onChange={handleChange} required type="url" placeholder="https://example.edu.in" maxLength={255} />
+                <Field label="Official Email" name="official_email" value={form.official_email} onChange={handleChange} required type="email" />
+                <Field label="Contact Number" name="phone" value={form.phone} onChange={handleChange} required type="tel" maxLength={10} />
+                <Field label="Alternate Contact Number" name="alternate_phone" value={form.alternate_phone} onChange={handleChange} type="tel" maxLength={10} />
+                <div>
+                  <label htmlFor="country" className="text-sm font-medium text-slate-700">Country *</label>
+                  <select id="country" name="country" value={form.country} onChange={(event) => {
+                    const country = event.target.value;
+                    const states: readonly string[] = countryStateOptions.find((item) => item.name === country)?.states ?? [];
+                    setForm((previous) => ({ ...previous, country, state: states.includes(previous.state) ? previous.state : (country === "India" && states.includes("Maharashtra") ? "Maharashtra" : "") }));
+                    setError("");
+                  }} required className={inputClass}>
+                    {countryStateOptions.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+                  </select>
+                </div>
               </div>
             </section>
 
@@ -525,15 +556,21 @@ export default function InstitutionForm({
                 Location Details
               </h3>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="State" name="state" value={form.state} onChange={handleChange} required maxLength={100} />
+                <div>
+                  <label htmlFor="state" className="text-sm font-medium text-slate-700">State *</label>
+                  <select id="state" name="state" value={form.state} onChange={handleChange} required className={inputClass}>
+                    <option value="">Select state</option>
+                    {selectedCountryStates.map((state) => <option key={state} value={state}>{state}</option>)}
+                  </select>
+                </div>
                 <Field label="District" name="district" value={form.district} onChange={handleChange} required maxLength={100} />
                 <Field label="City / Town" name="city" value={form.city} onChange={handleChange} required maxLength={100} />
                 <Field label="Locality / Area" name="locality" value={form.locality} onChange={handleChange} maxLength={150} />
-                <Field label="PIN Code" name="pincode" value={form.pincode} onChange={handleChange} maxLength={6} />
+                <Field label="PIN Code" name="pincode" value={form.pincode} onChange={handleChange} required maxLength={6} />
               </div>
               <div>
                 <label htmlFor="address" className="text-sm font-medium text-slate-700">
-                  Complete Address
+                  Complete Address *
                 </label>
                 <textarea
                   id="address"
@@ -542,6 +579,7 @@ export default function InstitutionForm({
                   onChange={handleChange}
                   rows={3}
                   maxLength={1000}
+                  required
                   disabled={loading}
                   className={textAreaClass}
                 />

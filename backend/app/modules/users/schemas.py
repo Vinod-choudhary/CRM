@@ -1,16 +1,17 @@
+from app.core.field_validation import PersonName
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 from datetime import datetime
 
 
 class UserCreate(BaseModel):
-    full_name: str = Field(min_length=2, max_length=150)
+    full_name: PersonName
     email: EmailStr
     password: str = Field(min_length=8)
     role_id: int = Field(gt=0)
 
 
 class UserUpdate(BaseModel):
-    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    full_name: PersonName | None = None
     email: EmailStr | None = None
     role_id: int | None = Field(default=None, gt=0)
     whatsapp_phone: str | None = Field(default=None, min_length=8, max_length=20)

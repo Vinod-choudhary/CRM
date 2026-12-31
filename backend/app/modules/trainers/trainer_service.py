@@ -32,7 +32,6 @@ from app.modules.trainers.availability_schemas import (
 
 from app.modules.users.user import User
 from app.modules.users.role import Role
-from app.core.security import hash_password
 from app.modules.audit.service import audit_service
 from app.modules.trainers.trainer_qualification import TrainerQualification
 from app.modules.trainers.qualification_schemas import (
@@ -342,66 +341,24 @@ def create_trainer(
     data: TrainerCreate,
     current_user: User | None = None,
 ):
-    check_duplicate_email(db, data.email)
-
-    validate_user_link(db, data.user_id)
-
-    trainer_data = data.model_dump(
-        exclude={"create_linked_user", "linked_user_password"}
-    )
-
-    if trainer_data.get("email"):
-        trainer_data["email"] = trainer_data["email"].strip().lower()
-
-    if data.create_linked_user:
-        actor_role = (
-            current_user.role.name.strip().upper()
-            if current_user and current_user.role
-            else ""
+    trainer_data = data.model_dump()
+    linked_user = None
+    if data.trainer_type == "INTERNAL":
+        validate_user_link(db, data.user_id)
+        linked_user = (
+            db.query(User)
+            .options(joinedload(User.role))
+            .filter(User.id == data.user_id)
+            .first()
         )
-        if actor_role != "ADMIN":
-            raise HTTPException(
-                status_code=403,
-                detail="Only administrators can create linked CRM user accounts.",
-            )
-        if db.query(User).filter(User.email == trainer_data["email"]).first():
-            raise HTTPException(
-                status_code=409,
-                detail="A CRM user with this email already exists.",
-            )
-        trainer_role = db.query(Role).filter(Role.name == "TRAINER").first()
-        if trainer_role is None:
-            raise HTTPException(
-                status_code=500,
-                detail="The TRAINER role is not configured.",
-            )
-        linked_user = User(
-            full_name=trainer_data["full_name"].strip(),
-            email=trainer_data["email"],
-            hashed_password=hash_password(data.linked_user_password),
-            role_id=trainer_role.id,
-            is_active=True,
-        )
-        db.add(linked_user)
-        db.flush()
-        trainer_data["user_id"] = linked_user.id
-        audit_service.create_log(
-            db,
-            actor_id=current_user.id,
-            action="USER_CREATED",
-            module_name="User Management",
-            entity_type="User",
-            entity_id=linked_user.id,
-            description=f"Trainer CRM account created for {linked_user.email}.",
-            new_values={
-                "full_name": linked_user.full_name,
-                "email": linked_user.email,
-                "role_id": linked_user.role_id,
-                "role": trainer_role.name,
-                "is_active": linked_user.is_active,
-            },
-            commit=False,
-        )
+        if linked_user is None:
+            raise HTTPException(status_code=404, detail="Linked CRM trainer account not found.")
+        trainer_data["full_name"] = linked_user.full_name
+        trainer_data["email"] = linked_user.email.strip().lower()
+    else:
+        trainer_data["user_id"] = None
+
+    check_duplicate_email(db, trainer_data.get("email"))
 
     trainer = Trainer(
         **trainer_data,
@@ -580,27 +537,43 @@ def update_trainer(
 
     update_data = data.model_dump(exclude_unset=True)
 
-    if "email" in update_data:
-        email = update_data["email"]
-
-        if email:
-            email = email.strip().lower()
-            update_data["email"] = email
-
-        check_duplicate_email(
-            db,
-            email,
-            current_trainer_id=trainer_id,
-        )
-
+    resulting_type = update_data.get("trainer_type", trainer.trainer_type)
     resulting_user_id = update_data.get("user_id", trainer.user_id)
 
-    validate_user_link(
-        db,
-        resulting_user_id,
-        current_trainer_id=trainer_id,
-        existing_user_id=trainer.user_id,
-    )
+    if resulting_type == "INTERNAL":
+        if resulting_user_id is None:
+            raise HTTPException(
+                status_code=422,
+                detail="An internal trainer must be linked to an existing CRM TRAINER account.",
+            )
+        validate_user_link(
+            db,
+            resulting_user_id,
+            current_trainer_id=trainer_id,
+            existing_user_id=trainer.user_id,
+        )
+        linked_user = (
+            db.query(User)
+            .options(joinedload(User.role))
+            .filter(User.id == resulting_user_id)
+            .first()
+        )
+        if linked_user is None:
+            raise HTTPException(status_code=404, detail="Linked CRM trainer account not found.")
+        update_data["user_id"] = resulting_user_id
+        update_data["full_name"] = linked_user.full_name
+        update_data["email"] = linked_user.email.strip().lower()
+    else:
+        update_data["user_id"] = None
+        if "email" in update_data and update_data["email"]:
+            update_data["email"] = update_data["email"].strip().lower()
+
+    if "email" in update_data:
+        check_duplicate_email(
+            db,
+            update_data["email"],
+            current_trainer_id=trainer_id,
+        )
 
     removed_photo_key = None
     if resulting_user_id is not None and trainer.photo_storage_key:

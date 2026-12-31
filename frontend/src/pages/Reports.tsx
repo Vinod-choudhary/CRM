@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import api from "../services/api";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 type ReportSummary = {
   role: string;
@@ -78,8 +79,16 @@ function formatLabel(value: string) {
 function formatCell(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "—";
+    return value.map((item) => formatCell(item)).join(" · ");
+  }
   if (typeof value === "object") {
-    return JSON.stringify(value);
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return "—";
+    return entries
+      .map(([label, count]) => `${formatLabel(label)}: ${formatCell(count)}`)
+      .join(" · ");
   }
 
   const textValue = String(value);
@@ -175,6 +184,8 @@ export default function Reports() {
       setLoadingReport(false);
     }
   }, [selectedReport, startDate, endDate, status, page]);
+
+  useAutoRefresh(loadReport);
 
   useEffect(() => {
     void Promise.resolve().then(loadOverview);

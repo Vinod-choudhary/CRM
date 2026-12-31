@@ -14,6 +14,13 @@ const api = axios.create({
 // ==========================================================
 
 api.interceptors.request.use((config) => {
+  // Let the browser/Axios set the multipart boundary for file uploads.
+  // The instance-wide JSON header otherwise makes FormData arrive as an
+  // empty body in FastAPI Form/File endpoints (422: every field missing).
+  if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+    config.headers.delete("Content-Type");
+  }
+
   const token = localStorage.getItem("ioft_access_token");
 
   if (token) {

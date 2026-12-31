@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, ShieldAlert } from "lucide-react";
 import api from "../services/api";
 import { getApiErrorMessage } from "../services/apiError";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 type SecurityEvent = {
   id: number;
@@ -31,6 +32,7 @@ export default function DocumentSecurity() {
     } catch (err) { setError(getApiErrorMessage(err, "Unable to load document security events.")); }
     finally { setLoading(false); }
   }, []);
+  useAutoRefresh(load);
   useEffect(() => { void load(); }, [load]);
   return (
     <div className="space-y-6 p-4 md:p-6">

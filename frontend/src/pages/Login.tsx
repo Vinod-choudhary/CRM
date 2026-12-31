@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Orbit, ScanFace, Layers3 } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, ScanFace, Layers3, Orbit } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
@@ -12,16 +12,101 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
+  const [errorField, setErrorField] = useState<"email" | "password" | "general" | null>(null);
+
+  const submittingRef = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    // Always prevent the browser's native form navigation. Authentication is
+    // performed by Axios and failures are rendered in this React component.
     event.preventDefault();
+    event.stopPropagation();
+
+    // A ref blocks a second click/Enter press before React has re-rendered.
+    if (submittingRef.current) return;
+
     setError("");
+    setErrorField(null);
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail) {
+      setError("Please enter your email address.");
+      setErrorField("email");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError("Please enter a valid email address.");
+      setErrorField("email");
+      return;
+    }
+
+    if (!password) {
+      setError("Please enter your password.");
+      setErrorField("password");
+      return;
+    }
+
+    submittingRef.current = true;
+    setIsSubmitting(true);
+
     try {
-      await login(email.trim(), password);
-      const destination = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
-      navigate(destination?.pathname ? `${destination.pathname}${destination.search ?? ""}${destination.hash ?? ""}` : "/dashboard", { replace: true });
-    } catch {
-      setError("Unable to sign in with those credentials. Please verify your details and try again.");
+      await login(normalizedEmail, password);
+
+      const destination = (
+        location.state as {
+          from?: { pathname?: string; search?: string; hash?: string };
+        } | null
+      )?.from;
+
+      navigate(
+        destination?.pathname
+          ? `${destination.pathname}${destination.search ?? ""}${destination.hash ?? ""}`
+          : "/dashboard",
+        { replace: true },
+      );
+    } catch (loginError: unknown) {
+      // Axios exposes FastAPI's HTTPException message at response.data.detail.
+      const errorLike = loginError as {
+        response?: {
+          status?: number;
+          data?: { detail?: unknown };
+        };
+        message?: string;
+      };
+
+      const status = errorLike?.response?.status;
+      const rawDetail = errorLike?.response?.data?.detail;
+      const detail =
+        typeof rawDetail === "string" && rawDetail.trim()
+          ? rawDetail.trim()
+          : "";
+
+      const lowerDetail = detail.toLowerCase();
+
+      if (status === 401 && lowerDetail.includes("unknown email")) {
+        setError("Unknown email address. This email is not registered in IOFT CRM.");
+        setErrorField("email");
+      } else if (status === 401 && lowerDetail.includes("incorrect password")) {
+        setError("Incorrect password. Please try again.");
+        setErrorField("password");
+      } else if (status === 403) {
+        setError(detail || "Your account is inactive or does not have an assigned role. Contact your administrator.");
+        setErrorField("general");
+      } else if (!errorLike?.response) {
+        setError("Unable to connect to IOFT CRM. Check that the backend is running and try again.");
+        setErrorField("general");
+      } else {
+        setError(detail || `Sign-in failed (HTTP ${status ?? "error"}). Please try again.`);
+        setErrorField("general");
+      }
+
+      // Do not clear the form, navigate, reload, or remove the error here.
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -33,7 +118,7 @@ export default function Login() {
           <div className="absolute inset-0 login-grid" />
           <div className="absolute inset-0 bg-gradient-to-br from-[#321b50]/80 via-[#1b1530]/60 to-[#0d1020]/95" />
           <div className="relative z-10">
-            <div className="flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-2xl border border-purple-200/30 bg-purple-300/15"><Orbit size={26} /></div><div><p className="font-bold tracking-wide">IOFT</p><p className="text-[10px] uppercase tracking-[.24em] text-purple-200">Futuristic Technologies</p></div></div>
+            <div className="flex items-center gap-3"><div className="flex h-16 w-36 shrink-0 items-center justify-center"><img src="/IOFT_WHITE.svg" alt="IOFT logo" className="h-auto max-h-14 w-full object-contain" /></div><div><p className="font-bold tracking-wide">IOFT</p><p className="text-[10px] uppercase tracking-[.24em] text-purple-200">Futuristic Technologies</p></div></div>
             <div className="mt-24 max-w-lg"><p className="text-xs font-semibold uppercase tracking-[.28em] text-purple-200">Institutional Operations Platform</p><h1 className="mt-5 text-5xl font-semibold leading-[1.12] tracking-tight xl:text-6xl">Manage beyond<br /><span className="text-purple-300">boundaries.</span></h1><p className="mt-6 max-w-md text-base leading-7 text-purple-100/75">One connected workspace for people, institutions, training and immersive technology.</p></div>
           </div>
           <div className="relative z-10 grid grid-cols-3 gap-3">
@@ -46,14 +131,14 @@ export default function Login() {
 
         <div className="flex items-center justify-center bg-[#fbfaff] px-6 py-10 sm:px-12 lg:px-14">
           <div className="w-full max-w-md">
-            <div className="mb-10 flex items-center gap-3 lg:hidden"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-[#7545c8] text-white"><Orbit size={25}/></div><div><h1 className="text-xl font-bold text-[#251638]">IOFT CRM</h1><p className="text-[10px] uppercase tracking-[.18em] text-[#8a7a9e]">Futuristic Technologies</p></div></div>
+            <div className="mb-10 flex items-center gap-3 lg:hidden"><div className="flex h-16 w-36 shrink-0 items-center justify-center"><img src="/IOFT_BLACK.svg" alt="IOFT logo" className="h-auto max-h-14 w-full object-contain" /></div><div><h1 className="text-xl font-bold text-[#251638]">IOFT CRM</h1><p className="text-[10px] uppercase tracking-[.18em] text-[#8a7a9e]">Futuristic Technologies</p></div></div>
             <div className="mb-8"><p className="text-xs font-bold uppercase tracking-[.2em] text-[#8058bd]">Welcome to IOFT</p><h2 className="mt-3 text-3xl font-bold tracking-tight text-[#251d32]">Welcome back</h2><p className="mt-2 text-sm leading-6 text-[#7d7489]">Sign in to continue to your secure CRM workspace.</p></div>
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div><label htmlFor="login-email" className="mb-2 block text-sm font-semibold text-[#3b3348]">Email address</label><div className="relative"><Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9a8eaa]" size={19}/><input id="login-email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.com" required autoComplete="username" className="w-full rounded-xl border border-[#e6dfef] bg-white py-3.5 pl-12 pr-4 text-base text-[#292238] outline-none transition focus:border-[#8b5bd2] focus:ring-4 focus:ring-purple-100"/></div></div>
-              <div><label htmlFor="login-password" className="mb-2 block text-sm font-semibold text-[#3b3348]">Password</label><div className="relative"><LockKeyhole className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9a8eaa]" size={19}/><input id="login-password" type={showPassword?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password" required autoComplete="current-password" className="w-full rounded-xl border border-[#e6dfef] bg-white py-3.5 pl-12 pr-12 text-base text-[#292238] outline-none transition focus:border-[#8b5bd2] focus:ring-4 focus:ring-purple-100"/><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"} className="absolute right-3 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#93879f] hover:bg-purple-50">{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button></div></div>
+            <form onSubmit={handleSubmit} noValidate autoComplete="on" className="space-y-5">
+              <div><label htmlFor="login-email" className="mb-2 block text-sm font-semibold text-[#3b3348]">Email address</label><div className="relative"><Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9a8eaa]" size={19}/><input id="login-email" type="text" inputMode="email" value={email} onChange={e=>{setEmail(e.target.value); if(errorField==="email"){setError("");setErrorField(null);}}} placeholder="name@company.com" autoComplete="username" aria-invalid={errorField==="email"} aria-describedby={errorField==="email"?"login-auth-error":undefined} className={`w-full rounded-xl border bg-white py-3.5 pl-12 pr-4 text-base text-[#292238] outline-none transition focus:ring-4 focus:ring-purple-100 ${errorField==="email"?"border-red-400 focus:border-red-500 focus:ring-red-100":"border-[#e6dfef] focus:border-[#8b5bd2]"}`}/></div></div>
+              <div><label htmlFor="login-password" className="mb-2 block text-sm font-semibold text-[#3b3348]">Password</label><div className="relative"><LockKeyhole className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9a8eaa]" size={19}/><input id="login-password" type={showPassword?"text":"password"} value={password} onChange={e=>{setPassword(e.target.value); if(errorField==="password"){setError("");setErrorField(null);}}} placeholder="Enter your password" autoComplete="current-password" aria-invalid={errorField==="password"} aria-describedby={errorField==="password"?"login-auth-error":undefined} className={`w-full rounded-xl border bg-white py-3.5 pl-12 pr-12 text-base text-[#292238] outline-none transition focus:ring-4 focus:ring-purple-100 ${errorField==="password"?"border-red-400 focus:border-red-500 focus:ring-red-100":"border-[#e6dfef] focus:border-[#8b5bd2]"}`}/><button type="button" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword?"Hide password":"Show password"} className="absolute right-3 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#93879f] hover:bg-purple-50">{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button></div></div>
               <div className="flex flex-wrap items-center justify-between gap-3"><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[#71677d]"><input type="checkbox" checked={rememberMe} onChange={e=>setRememberMe(e.target.checked)} className="h-4 w-4 accent-[#7545c8]"/>Remember me</label><a href="/forgot-password" className="flex min-h-11 items-center text-sm font-bold text-[#7545c8] hover:text-[#57319b]">Forgot password?</a></div>
-              {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-              <button type="submit" disabled={isLoading} className="flex min-h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#7545c8] to-[#9368d8] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-purple-200 transition hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60">{isLoading?"Signing in…":"Sign in to IOFT CRM"}</button>
+              {error && <div id="login-auth-error" role="alert" aria-live="assertive" aria-atomic="true" className="flex items-start gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800 shadow-sm"><span aria-hidden="true" className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-red-100 text-xs font-black text-red-700">!</span><div><p className="font-bold">{errorField === "email" ? "Email address problem" : errorField === "password" ? "Password problem" : "Unable to sign in"}</p><p className="mt-0.5 font-medium">{error}</p></div></div>}
+              <button type="submit" disabled={isLoading || isSubmitting} className="flex min-h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#7545c8] to-[#9368d8] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-purple-200 transition hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-60">{isLoading || isSubmitting ? "Checking credentials…" : "Sign in to IOFT CRM"}</button>
             </form>
             <div className="mt-9 flex items-start gap-3 rounded-xl border border-[#ece6f4] bg-white p-4"><ShieldCheck className="mt-0.5 shrink-0 text-[#8058bd]" size={19}/><p className="text-xs leading-5 text-[#81778d]">Authorized personnel only. Access is governed by your assigned role and IOFT security policies.</p></div>
             <p className="mt-7 text-center text-[11px] text-[#a39aaf]">© 2026 Institute of Futuristic Technologies</p>

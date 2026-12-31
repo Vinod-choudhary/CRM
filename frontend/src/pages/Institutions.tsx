@@ -25,6 +25,7 @@ import { useAuth } from "../context/AuthContext";
 import InstitutionForm from "../components/forms/InstitutionForm";
 import InstitutionContacts from "../components/forms/InstitutionContacts";
 import InstitutionImportPanel from "../components/institutions/InstitutionImportPanel";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 // ============================================================
 // TYPES
@@ -72,6 +73,12 @@ interface Institution {
   source?: string | null;
   assigned_employee_id?: number | null;
   notes?: string | null;
+  contacts?: Array<{
+    id: number;
+    full_name: string;
+    contact_status?: "ACTIVE" | "INACTIVE";
+    archived_at?: string | null;
+  }>;
   status?: InstitutionStatus;
   is_active: boolean;
   archived_at?: string | null;
@@ -199,6 +206,8 @@ export default function Institutions() {
       setLoading(false);
     }
   }, []);
+
+  useAutoRefresh(fetchInstitutions);
 
   // Load institutions when the page opens.
   useEffect(() => {
@@ -723,7 +732,13 @@ export default function Institutions() {
 
                   <tr
                     key={institution.id}
-                    className="transition hover:bg-slate-50"
+                    className={`transition ${
+                      (institution.contacts ?? []).filter(
+                        (contact) => !contact.archived_at && contact.contact_status !== "INACTIVE",
+                      ).length === 0
+                        ? "bg-red-50/60 hover:bg-red-50"
+                        : "hover:bg-slate-50"
+                    }`}
                   >
 
                     {/* INSTITUTION NAME AND ADDRESS */}
@@ -734,9 +749,23 @@ export default function Institutions() {
                         {institution.name}
                       </div>
 
-                      <div className="mt-1 max-w-xs truncate text-xs text-slate-500">
-                        {institution.address || "No address provided"}
+                      <div className="mt-1 max-w-xs truncate text-xs text-slate-400">
+                        {institution.address?.trim() || "No address provided"}
                       </div>
+                      {(() => {
+                        const activeContacts = (institution.contacts ?? []).filter(
+                          (contact) => !contact.archived_at && contact.contact_status !== "INACTIVE",
+                        );
+                        return activeContacts.length === 0 ? (
+                          <div className="mt-0.5 text-[10px] font-semibold tracking-wide text-red-600">
+                            No contact added
+                          </div>
+                        ) : (
+                          <div className="mt-0.5 text-[10px] font-medium text-emerald-700">
+                            {activeContacts.length} contact{activeContacts.length === 1 ? "" : "s"} added
+                          </div>
+                        );
+                      })()}
 
                     </td>
 

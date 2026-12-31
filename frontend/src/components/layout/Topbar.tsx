@@ -337,7 +337,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
           </button>
 
           {isNotificationsOpen && (
-            <div className="absolute right-0 top-12 z-50 flex max-h-[min(34rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+            <div className="ioft-origin-popover absolute right-0 top-12 z-50 flex max-h-[min(34rem,calc(100vh-6rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
@@ -566,7 +566,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
           </button>
 
           {isProfileOpen && (
-            <div className="absolute right-0 top-14 z-50 w-52 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+            <div className="ioft-origin-popover absolute right-0 top-14 z-50 w-52 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
               <div className="border-b border-slate-100 px-3 py-2">
                 <p className="truncate text-sm font-semibold text-slate-800">
                   {user?.full_name ?? "User"}

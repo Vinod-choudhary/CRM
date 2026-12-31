@@ -1,10 +1,11 @@
 import logging
+import re
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, Request, status
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.modules.institutions.institution import Institution
 from app.modules.institutions.school_details import SchoolDetails
@@ -427,7 +428,7 @@ def list_institutions(
     current_user=None,
 ) -> dict:
 
-    query = db.query(Institution)
+    query = db.query(Institution).options(selectinload(Institution.contacts))
     query = apply_geographic_scope(query, Institution, db, current_user)
 
     if institution_type:
@@ -633,6 +634,28 @@ def update_institution(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"Institution {field} cannot be NULL.",
             )
+
+    # Enforce the required institution profile fields against the final record,
+    # including legacy records that pre-date these validation rules.
+    required_profile_fields = (
+        "official_email", "phone", "country", "state", "district",
+        "city", "pincode", "address",
+    )
+    for field in required_profile_fields:
+        value = updates.get(field, getattr(institution, field, None))
+        if value is None or (isinstance(value, str) and not value.strip()):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Institution {field.replace('_', ' ')} is required.",
+            )
+
+    final_country = str(updates.get("country", institution.country)).strip()
+    final_pincode = str(updates.get("pincode", institution.pincode)).strip()
+    if final_country.casefold() == "india" and not re.fullmatch(r"[0-9]{6}", final_pincode):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Indian PIN code must contain exactly 6 digits.",
+        )
 
     new_name = normalize_name(updates.get("name", institution.name))
     new_type = updates.get("institution_type", institution.institution_type)

@@ -13,6 +13,7 @@ import api from "../services/api";
 import { getApiErrorMessage } from "../services/apiError";
 import { useAuth } from "../context/AuthContext";
 import { useSearchParams } from "react-router-dom";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 type AssignmentStatus = "ASSIGNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 type ConfirmationStatus = "PENDING" | "ACCEPTED" | "REJECTED";
@@ -284,6 +285,12 @@ export default function Assignments() {
     );
     return response.data;
   }, [page, programFilter, statusFilter, trainerFilter]);
+
+  useAutoRefresh(async () => {
+    const refreshed = await loadAssignments();
+    setAssignments(refreshed.assignments);
+    setTotal(refreshed.total);
+  });
 
   useEffect(() => {
     let active = true;
@@ -1027,7 +1034,7 @@ export default function Assignments() {
                   </select>
                 </label>
                 <label className="text-sm font-medium text-slate-700">
-                  Batch (optional)
+                  Batch
                   <select
                     value={form.batch_id}
                     onChange={(event) =>
@@ -1049,7 +1056,7 @@ export default function Assignments() {
                   </select>
                 </label>
                 <label className="text-sm font-medium text-slate-700">
-                  Session (optional)
+                  Session
                   <select
                     value={form.training_session_id}
                     onChange={(event) =>

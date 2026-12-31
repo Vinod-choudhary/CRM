@@ -112,14 +112,20 @@ def login(
     )
 
     # STEP 3: VERIFY USER CREDENTIALS
+    # Field-specific feedback was requested for the IOFT internal CRM. This
+    # reveals whether an email is registered; protect this endpoint with
+    # appropriate rate limiting and monitoring in production.
 
-    if user is None or not verify_password(
-        credentials.password,
-        user.hashed_password,
-    ):
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password.",
+            detail="Unknown email address. No CRM account was found for this email.",
+        )
+
+    if not verify_password(credentials.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect password. Please try again.",
         )
 
     # STEP 4: CHECK ACCOUNT STATUS

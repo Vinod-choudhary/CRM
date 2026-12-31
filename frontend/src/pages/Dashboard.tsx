@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  Activity,
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
+  Activity,
   BookOpen,
   Building2,
   CalendarClock,
@@ -12,6 +12,7 @@ import {
   GraduationCap,
   Handshake,
   School,
+  RefreshCw,
   Users,
   UserCheck,
   type LucideIcon,
@@ -20,6 +21,7 @@ import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import RecentActivity, {
   type DashboardActivity,
 } from "../components/dashboard/RecentActivity";
@@ -232,6 +234,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [secondsUntilRefresh, setSecondsUntilRefresh] = useState(5);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -264,6 +268,37 @@ export default function Dashboard() {
       isMounted = false;
     };
   }, [refreshKey]);
+
+  const refreshDashboard = async () => {
+    setIsRefreshing(true);
+    try {
+      const response = await api.get<DashboardResponse>("/dashboard/summary");
+      setData(response.data);
+      setError(null);
+    } catch (requestError: unknown) {
+      const apiError = requestError as {
+        response?: { data?: { detail?: string } };
+        message?: string;
+      };
+      setError(
+        apiError.response?.data?.detail ||
+          apiError.message ||
+          "Unable to refresh dashboard data.",
+      );
+    } finally {
+      setIsRefreshing(false);
+      setSecondsUntilRefresh(5);
+    }
+  };
+
+  useAutoRefresh(refreshDashboard);
+
+  useEffect(() => {
+    const countdown = window.setInterval(() => {
+      setSecondsUntilRefresh((seconds) => (seconds <= 1 ? 5 : seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(countdown);
+  }, []);
 
   const stats = data?.statistics;
   const role = normalizeRole(data?.role || user?.role);
@@ -397,15 +432,6 @@ export default function Dashboard() {
           </h1>
           <p className="mt-2 max-w-3xl text-sm text-slate-500">{content.description}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setRefreshKey((value) => value + 1)}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <Activity size={16} />
-          {loading ? "Refreshing…" : "Refresh dashboard"}
-        </button>
       </section>
 
       <section>
@@ -424,9 +450,24 @@ export default function Dashboard() {
             </h2>
             <p className="mt-1 text-xs text-slate-500">Statistics are calculated from permitted CRM records.</p>
           </div>
-          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${error ? "bg-rose-50 text-rose-700" : loading ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
-            {error ? "Data unavailable" : loading ? "Loading data" : "Live data"}
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSecondsUntilRefresh(5);
+                void refreshDashboard();
+              }}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-70"
+              aria-label="Refresh dashboard now"
+            >
+              <RefreshCw size={14} className={isRefreshing ? "animate-spin" : ""} />
+              {isRefreshing ? "Refreshing…" : `Refresh in ${secondsUntilRefresh}s`}
+            </button>
+            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${error ? "bg-rose-50 text-rose-700" : loading ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
+              {error ? "Data unavailable" : loading ? "Loading data" : "Live data"}
+            </span>
+          </div>
         </div>
 
         {error && (

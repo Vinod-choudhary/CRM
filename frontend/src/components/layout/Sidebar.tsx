@@ -12,7 +12,6 @@ import {
   FileSignature,
   BarChart3,
   Settings,
-  LogOut,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -22,9 +21,8 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import ProfileAvatar from "../common/ProfileAvatar";
 
 // ==========================================================
 // 1. SIDEBAR PROPS
@@ -267,12 +265,9 @@ export default function Sidebar({
   onMobileClose,
   onCollapseChange,
 }: SidebarProps) {
-  const { user, logout } = useAuth();
-
-  const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // --------------------------------------------------------
   // USER ROLE
@@ -311,28 +306,6 @@ export default function Sidebar({
   };
 
   // ========================================================
-  // 8. HANDLE USER LOGOUT
-  // ========================================================
-
-  const handleLogout = async () => {
-    if (isLoggingOut) return;
-
-    setIsLoggingOut(true);
-
-    try {
-      await logout();
-
-      onMobileClose?.();
-
-      navigate("/login", {
-        replace: true,
-      });
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
-
-  // ========================================================
   // 9. SIDEBAR UI
   // ========================================================
 
@@ -363,35 +336,16 @@ export default function Sidebar({
           lg:translate-x-0
         `}
       >
-        {/* BRAND SECTION */}
+        {/* BRAND SECTION: IOFT logo only */}
 
-        <div className="flex h-[76px] items-center justify-between border-b border-slate-100 px-5">
-
-          {!isCollapsed && (
-            <div className="flex items-center gap-3">
-
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold text-white">
-                IO
-              </div>
-
-              <div>
-                <h1 className="text-base font-bold tracking-tight text-slate-900">
-                  IOFT CRM
-                </h1>
-
-                <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400">
-                  Management Portal
-                </p>
-              </div>
-
-            </div>
-          )}
-
-          {isCollapsed && (
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-sm font-bold text-white">
-              IO
-            </div>
-          )}
+        <div className={`flex h-[76px] items-center border-b border-slate-100 ${isCollapsed ? "justify-center px-3" : "justify-between px-5"}`}>
+          <div className={`flex shrink-0 items-center justify-center bg-white ${isCollapsed ? "h-12 w-[68px]" : "h-12 w-[112px]"}`}>
+            <img
+              src="/IOFT_BLACK.svg"
+              alt="IOFT logo"
+              className={`h-auto w-full object-contain ${isCollapsed ? "max-h-10" : "max-h-11"}`}
+            />
+          </div>
 
           {/* Desktop Collapse Button */}
 
@@ -481,68 +435,7 @@ export default function Sidebar({
 
         </nav>
 
-        {/* USER PROFILE AND LOGOUT */}
-
-        <div className="border-t border-slate-100 p-3">
-
-          {/* User Information */}
-
-          {!isCollapsed && user && (
-            <div className="mb-3 flex items-center gap-3 rounded-lg bg-slate-50 p-3">
-
-              <ProfileAvatar
-                fullName={user.full_name}
-                photoUrl={user.photo_url}
-                size="sm"
-              />
-
-              <div className="min-w-0">
-
-                <p className="truncate text-sm font-semibold text-slate-800">
-                  {user.full_name}
-                </p>
-
-                <p className="truncate text-xs text-slate-500">
-                  {userRole
-                    ? userRole.replaceAll("_", " ")
-                    : "UNKNOWN"}
-                </p>
-
-              </div>
-
-            </div>
-          )}
-
-          {/* Logout Button */}
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={isLoggingOut}
-            title={
-              isCollapsed
-                ? "Logout"
-                : undefined
-            }
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 ${
-              isCollapsed
-                ? "justify-center"
-                : ""
-            }`}
-          >
-            <LogOut size={19} />
-
-            {!isCollapsed && (
-              <span>
-                {isLoggingOut
-                  ? "Logging out..."
-                  : "Logout"}
-              </span>
-            )}
-
-          </button>
-
-        </div>
+        {/* Profile and logout are intentionally kept in the topbar only. */}
 
       </aside>
     </>

@@ -1,3 +1,5 @@
+from app.core.field_validation import Phone10, PersonName
+
 from pydantic import (
     BaseModel,
     EmailStr,
@@ -50,9 +52,9 @@ class MyProfileUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    full_name: str | None = Field(default=None, max_length=150)
-    phone: str | None = Field(default=None, max_length=30)
-    alternate_phone: str | None = Field(default=None, max_length=30)
+    full_name: PersonName | None = None
+    phone: Phone10 | None = None
+    alternate_phone: Phone10 | None = None
     city: str | None = Field(default=None, max_length=100)
     state: str | None = Field(default=None, max_length=100)
     country: str | None = Field(default=None, max_length=100)
@@ -64,11 +66,11 @@ class MyProfileUpdate(BaseModel):
         if value is None:
             return None
         value = value.strip()
-        if len(value) < 2:
-            raise ValueError("Full name must contain at least 2 characters.")
+        if len(value) < 4 or len(value) > 25:
+            raise ValueError("Full name must contain between 4 and 25 characters.")
         return value
 
-    @field_validator("phone", "alternate_phone", "city", "state", "country", "address")
+    @field_validator("phone", "alternate_phone", "city", "state", "country", "address", mode="before")
     @classmethod
     def normalize_optional_text(cls, value: str | None) -> str | None:
         if value is None:

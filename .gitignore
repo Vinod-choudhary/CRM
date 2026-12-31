@@ -46,51 +46,19 @@ private_uploads/
 
 note
 
-# Additional deployment security exclusions
-*.pre-production-backup
-*.pre-db-backup
-*.pre-*-backup
-*.backup
-*.dump
-*.bak
-*.zip
-*.db
-*.sqlite
-*.sqlite3
-
-# Local evidence and verification artifacts
-test-evidence/
-verification-logs/
-
-# Private CRM storage
+# Deployment security and local data
 backend/uploads/
 backend/private_uploads/
 uploads/
 private_uploads/
 
-# Additional deployment security exclusions
-*.pre-production-backup
-*.pre-db-backup
+# Configuration and sensitive backups
 *.pre-*-backup
-*.backup
-*.dump
-*.bak
-*.zip
-*.db
-*.sqlite
-*.sqlite3
+*.pre-db-backup
+*.pre-logging-backup
+*.pre-production-backup
 
-# Local evidence and verification artifacts
-test-evidence/
-verification-logs/
-
-# Private CRM storage
-backend/uploads/
-backend/private_uploads/
-uploads/
-private_uploads/
-
-# Temporary patch and release artifacts
-README-APPLY.txt
+# Local deployment artifacts
 README.txt
+README-APPLY.txt
 SHA256_MANIFEST.txt

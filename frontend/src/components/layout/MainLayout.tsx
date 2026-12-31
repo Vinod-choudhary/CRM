@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { LayoutDashboard, ClipboardList, Bell, UserRound, Menu } from "lucide-react";
 import { Outlet } from "react-router-dom";
@@ -13,6 +13,48 @@ export default function MainLayout() {
   const canSeeAssignments = ["ADMIN", "MANAGEMENT", "EMPLOYEE", "TRAINER_COORDINATOR", "TRAINER"].includes(role);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+
+  // Remember the actual control that opened an interface and animate the
+  // newly mounted modal panel from that control's screen position.
+  useEffect(() => {
+    let origin = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    const rememberOrigin = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target.closest("button, [role=button], a") : null;
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    };
+
+    const animateModalPanels = () => {
+      const overlays = document.querySelectorAll<HTMLElement>(
+        '[class*="fixed"][class*="inset-0"]'
+      );
+      overlays.forEach((overlay) => {
+        if (overlay.classList.contains("ioft-modal-origin-overlay")) return;
+        const panel = Array.from(overlay.children).find(
+          (child): child is HTMLElement => child instanceof HTMLElement && child.getBoundingClientRect().width > 0
+        );
+        if (!panel || overlay.querySelector("aside")) return;
+        const rect = panel.getBoundingClientRect();
+        if (rect.width < 180 || rect.height < 100) return;
+        const x = Math.max(0, Math.min(100, ((origin.x - rect.left) / rect.width) * 100));
+        const y = Math.max(0, Math.min(100, ((origin.y - rect.top) / rect.height) * 100));
+        panel.style.setProperty("--ioft-origin-x", `${x}%`);
+        panel.style.setProperty("--ioft-origin-y", `${y}%`);
+        panel.classList.add("ioft-modal-origin-panel");
+        overlay.classList.add("ioft-modal-origin-overlay");
+      });
+    };
+
+    document.addEventListener("click", rememberOrigin, true);
+    const observer = new MutationObserver(animateModalPanels);
+    observer.observe(document.body, { childList: true, subtree: true });
+    animateModalPanels();
+    return () => {
+      document.removeEventListener("click", rememberOrigin, true);
+      observer.disconnect();
+    };
+  }, []);
 
   const handleMobileClose = () => {
     setIsMobileOpen(false);

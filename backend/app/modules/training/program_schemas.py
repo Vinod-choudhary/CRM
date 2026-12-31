@@ -73,15 +73,15 @@ class TrainingProgramBase(BaseModel):
         max_length=10000,
     )
 
-    program_category: Optional[ProgramCategory] = None
+    program_category: ProgramCategory
 
-    institution_id: Optional[int] = Field(default=None, gt=0)
+    institution_id: int = Field(gt=0)
 
     school_partnership_academic_year_id: Optional[int] = Field(default=None, gt=0)
 
     college_engagement_id: Optional[int] = Field(default=None, gt=0)
 
-    start_date: Optional[date] = None
+    start_date: date
 
     end_date: Optional[date] = None
 

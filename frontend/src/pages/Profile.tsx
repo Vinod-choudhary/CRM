@@ -230,10 +230,14 @@ function Field({
       {label}
       <input
         type={type}
+        minLength={label === "Full Name" ? 4 : label.toLowerCase().includes("phone") ? 10 : undefined}
+        maxLength={label === "Full Name" ? 25 : label.toLowerCase().includes("phone") ? 10 : undefined}
+        inputMode={label.toLowerCase().includes("phone") ? "numeric" : undefined}
+        pattern={label.toLowerCase().includes("phone") ? "[0-9]{10}" : undefined}
         required={required}
         disabled={disabled}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => onChange(label.toLowerCase().includes("phone") ? event.target.value.replace(/[^0-9]/g, "").slice(0, 10) : event.target.value)}
         className={inputClass}
       />
     </label>

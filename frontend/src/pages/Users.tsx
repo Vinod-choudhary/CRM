@@ -21,6 +21,7 @@ import { getApiErrorMessage } from "../services/apiError";
 import { useAuth } from "../context/AuthContext";
 import ProfileAvatar from "../components/common/ProfileAvatar";
 import ProfilePhotoManager from "../components/common/ProfilePhotoManager";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 // ============================================================
 // TYPES
@@ -165,6 +166,8 @@ export default function Users() {
       setRolesLoading(false);
     }
   }, []);
+
+  useAutoRefresh(fetchUsers);
 
   useEffect(() => {
     if (isAdmin) {
@@ -863,8 +866,8 @@ export default function Users() {
                 <input
                   name="full_name"
                   type="text"
-                  minLength={2}
-                  maxLength={150}
+                  minLength={4}
+                  maxLength={25}
                   required
                   value={form.full_name}
                   onChange={handleInputChange}

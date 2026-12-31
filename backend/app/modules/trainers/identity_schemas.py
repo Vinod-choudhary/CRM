@@ -1,19 +1,14 @@
 from datetime import datetime
 from typing import Optional
 
+from app.core.field_validation import Phone10, PersonName
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 from typing import Annotated
 
 
-IdentityName = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=2, max_length=150),
-]
+IdentityName = PersonName
 
-IdentityPhone = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=7, max_length=20),
-]
+IdentityPhone = Phone10
 
 
 class TrainerIdentityRequestCreate(BaseModel):

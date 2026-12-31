@@ -1,6 +1,8 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
+from app.core.field_validation import Phone10, PersonName
+
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -46,14 +48,7 @@ OptionalText = Annotated[
     ),
 ]
 
-PhoneNumber = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True,
-        min_length=7,
-        max_length=20,
-    ),
-]
+PhoneNumber = Phone10
 
 Pincode = Annotated[
     str,
@@ -186,7 +181,7 @@ class CollegeDetailsResponse(CollegeDetailsBase):
 
 class InstitutionContactBase(BaseModel):
 
-    full_name: str = Field(min_length=2, max_length=150)
+    full_name: PersonName
 
     designation: str | None = Field(default=None, max_length=100)
 
@@ -205,7 +200,7 @@ class InstitutionContactUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    full_name: PersonName | None = None
 
     designation: str | None = Field(default=None, max_length=100)
 
@@ -219,6 +214,10 @@ class InstitutionContactUpdate(BaseModel):
 class InstitutionContactResponse(InstitutionContactBase):
 
     model_config = ConfigDict(from_attributes=True)
+
+    # Allow existing legacy phone values in API responses.
+    # Create and update validation remains strict.
+    phone: str | None = None
 
     id: int
     institution_id: int
@@ -272,6 +271,14 @@ class InstitutionBase(BaseModel):
 # ============================================================
 
 class InstitutionCreate(InstitutionBase):
+
+    # Required institution identity, website, contact and address details on creation.
+    official_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=255)]
+    website: Website
+    official_email: EmailStr
+    phone: PhoneNumber
+    pincode: Pincode
+    address: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
     school_details: SchoolDetailsCreate | None = None
 
@@ -378,6 +385,9 @@ class InstitutionResponse(InstitutionBase):
     state: str | None = Field(default=None, min_length=2, max_length=100)
     district: str | None = Field(default=None, min_length=2, max_length=100)
     city: str | None = Field(default=None, min_length=2, max_length=100)
+    # Response fields tolerate historical database values; create/update input remains strict.
+    phone: str | None = None
+    alternate_phone: str | None = None
 
     id: int
 

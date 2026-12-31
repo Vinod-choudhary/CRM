@@ -17,6 +17,7 @@ import api from "../services/api";
 import { getApiErrorMessage } from "../services/apiError";
 import DocumentPreviewModal from "../components/documents/DocumentPreviewModal";
 import DocumentVersionHistory from "../components/documents/DocumentVersionHistory";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 type DocumentStatus =
   | "ACTIVE"
@@ -140,6 +141,8 @@ export default function Documents() {
       setLoading(false);
     }
   }, [categoryFilter, moduleFilter, search, statusFilter]);
+
+  useAutoRefresh(fetchDocuments);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void fetchDocuments(), 250);

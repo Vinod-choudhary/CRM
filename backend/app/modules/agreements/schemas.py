@@ -1,4 +1,5 @@
 from datetime import datetime
+from app.core.field_validation import PersonName
 from pydantic import BaseModel, ConfigDict, Field
 
 class TemplateCreate(BaseModel):
@@ -28,7 +29,7 @@ class AgreementOut(BaseModel):
     created_by_id: int; created_at: datetime; updated_at: datetime
 
 class AcceptanceCreate(BaseModel):
-    representative_name: str = Field(min_length=2, max_length=180)
+    representative_name: PersonName
     representative_email: str = Field(min_length=5, max_length=255)
     acceptance_method: str = Field(pattern=r"^(IN_PERSON|EMAIL_CONFIRMATION|E_SIGNATURE_PROVIDER)$")
     evidence_reference: str | None = Field(default=None, max_length=500)

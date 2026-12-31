@@ -54,3 +54,29 @@ aside { background:var(--ioft-sidebar)!important; border-color:var(--ioft-border
   .mobile-nav-item { font-size:9px; }
 }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; } }
+
+
+/* Button-origin expansion for modal/dialog panels across the CRM. */
+.ioft-modal-origin-panel {
+  transform-origin: var(--ioft-origin-x, 50%) var(--ioft-origin-y, 50%);
+  animation: ioft-modal-emerge 230ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  will-change: transform, opacity;
+}
+
+.ioft-modal-origin-overlay {
+  animation: ioft-modal-backdrop 180ms ease-out both;
+}
+
+@keyframes ioft-modal-emerge {
+  from { opacity: 0.72; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ioft-modal-backdrop {
+  from { background-color: transparent; }
+  to { }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ioft-modal-origin-panel, .ioft-modal-origin-overlay { animation: none !important; }
+}

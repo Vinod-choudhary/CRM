@@ -16,6 +16,7 @@ import {
 import api from "../services/api";
 import { getApiErrorMessage } from "../services/apiError";
 import { useAuth } from "../context/AuthContext";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 // ============================================================
 // TYPES
@@ -229,6 +230,8 @@ export default function Collaborations() {
       setLoading(false);
     }
   }, []);
+
+  useAutoRefresh(fetchData);
 
   useEffect(() => {
     void Promise.resolve().then(fetchData);

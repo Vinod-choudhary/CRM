@@ -1,8 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
+from pathlib import Path
 import hashlib
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi.responses import FileResponse
+import mimetypes
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -21,6 +24,8 @@ from app.modules.agreements.schemas import (
     TemplateOut,
 )
 from app.modules.institutions.institution import Institution
+from app.modules.collaborations.school_partnership import SchoolPartnership
+from app.modules.collaborations.college_engagement import CollegeEngagement
 
 
 MANAGER_ROLES = {"ADMIN", "MANAGEMENT"}
@@ -156,62 +161,80 @@ def list_agreements(
 
 
 @router.post("/", response_model=AgreementOut, status_code=201)
-def create_agreement(
-    payload: AgreementCreate,
+async def create_agreement(
+    title: str = Form(..., min_length=2, max_length=200),
+    agreement_type: str = Form(..., min_length=2, max_length=60),
+    institution_id: int = Form(..., gt=0),
+    collaboration_type: str = Form(...),
+    collaboration_id: int = Form(..., gt=0),
+    expiry_date: datetime | None = Form(default=None),
+    file: UploadFile = File(...),
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
     _require_role(user, CREATE_ROLES)
-    data = payload.model_dump()
-    template = None
+    institution = db.query(Institution).filter(Institution.id == institution_id).first()
+    if institution is None:
+        raise HTTPException(status_code=404, detail="Institution not found")
+    if _role(user) == "EMPLOYEE" and institution.assigned_employee_id != user.id:
+        raise HTTPException(status_code=403, detail="You can only create agreements for institutions assigned to you")
 
-    if data["template_id"] is not None:
-        template = (
-            db.query(AgreementTemplate)
-            .filter(
-                AgreementTemplate.id == data["template_id"],
-                AgreementTemplate.is_active.is_(True),
-            )
-            .first()
-        )
-        if template is None:
-            raise HTTPException(status_code=404, detail="Active template not found")
-        if template.agreement_type != data["agreement_type"]:
-            raise HTTPException(status_code=400, detail="Template type does not match agreement type")
+    collaboration_models = {
+        "SCHOOL_PARTNERSHIP": SchoolPartnership,
+        "COLLEGE_ENGAGEMENT": CollegeEngagement,
+    }
+    model = collaboration_models.get(collaboration_type)
+    if model is None:
+        raise HTTPException(status_code=422, detail="Select a valid collaboration type")
+    collaboration = db.query(model).filter(
+        model.id == collaboration_id,
+        model.institution_id == institution_id,
+    ).first()
+    if collaboration is None:
+        raise HTTPException(status_code=404, detail="The selected collaboration does not belong to this institution")
 
-    institution = None
-    if data["institution_id"] is not None:
-        institution = (
-            db.query(Institution)
-            .filter(Institution.id == data["institution_id"])
-            .first()
-        )
-        if institution is None:
-            raise HTTPException(status_code=404, detail="Institution not found")
+    filename = (file.filename or "").strip()
+    suffix = Path(filename).suffix.lower()
+    allowed_suffixes = {".pdf", ".doc", ".docx"}
+    if suffix not in allowed_suffixes:
+        raise HTTPException(status_code=415, detail="Only PDF, DOC and DOCX files are allowed")
+    allowed_types = {"application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"}
+    if file.content_type and file.content_type not in allowed_types:
+        raise HTTPException(status_code=415, detail="Unsupported agreement document type")
 
-    if _role(user) == "EMPLOYEE" and data["institution_id"] is not None:
-        if institution.assigned_employee_id != user.id:
-            raise HTTPException(
-                status_code=403,
-                detail="You can only create agreements for institutions assigned to you",
-            )
+    content = await file.read(15 * 1024 * 1024 + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="The uploaded agreement document is empty")
+    if len(content) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Agreement document must not exceed 15 MB")
+
+    upload_dir = Path(__file__).resolve().parents[3] / "uploads" / "agreements"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    stored_name = f"{uuid4().hex}{suffix}"
+    stored_path = upload_dir / stored_name
+    stored_path.write_bytes(content)
 
     item = Agreement(
         agreement_uid=f"IOFT-AGR-{datetime.now(timezone.utc):%Y%m%d}-{uuid4().hex[:8].upper()}",
-        **data,
-        template_version=template.version if template else None,
+        title=title.strip(),
+        agreement_type=agreement_type.strip().upper(),
+        institution_id=institution_id,
+        collaboration_type=collaboration_type,
+        collaboration_id=collaboration_id,
+        template_id=None,
+        template_version=None,
+        content_snapshot=f"Uploaded agreement document: {filename}",
+        expiry_date=expiry_date,
         created_by_id=user.id,
     )
     db.add(item)
     db.flush()
-    db.add(
-        AgreementEvent(
-            agreement_id=item.id,
-            event_type="CREATED",
-            actor_id=user.id,
-            details={"status": "DRAFT"},
-        )
-    )
+    db.add(AgreementEvent(
+        agreement_id=item.id,
+        event_type="CREATED",
+        actor_id=user.id,
+        details={"status": "DRAFT", "document_filename": filename, "stored_document": stored_name},
+    ))
     db.commit()
     db.refresh(item)
     return item
@@ -437,6 +460,41 @@ def agreement_report_summary(
         "by_status": {status: count for status, count in rows},
         "expiring_within_30_days": expiring_count,
     }
+
+
+@router.get("/{agreement_id}/document")
+def get_agreement_document(
+    agreement_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    item = db.query(Agreement).filter(Agreement.id == agreement_id).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Agreement not found")
+    _ensure_record_scope(item, user, db)
+
+    created_event = (
+        db.query(AgreementEvent)
+        .filter(AgreementEvent.agreement_id == agreement_id, AgreementEvent.event_type == "CREATED")
+        .order_by(AgreementEvent.created_at.desc())
+        .first()
+    )
+    details = (created_event.details or {}) if created_event else {}
+    stored_name = str(details.get("stored_document") or "")
+    original_name = str(details.get("document_filename") or "agreement-document")
+    if not stored_name or Path(stored_name).name != stored_name:
+        raise HTTPException(status_code=404, detail="Agreement document was not found")
+
+    document_path = Path(__file__).resolve().parents[3] / "uploads" / "agreements" / stored_name
+    if not document_path.is_file():
+        raise HTTPException(status_code=404, detail="Agreement document is unavailable on this server")
+
+    media_type = mimetypes.guess_type(original_name)[0] or "application/octet-stream"
+    return FileResponse(
+        path=document_path,
+        media_type=media_type,
+        filename=original_name,
+    )
 
 
 @router.get("/{agreement_id}/history")

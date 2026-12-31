@@ -6,6 +6,8 @@ import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import ProfileAvatar from "../components/common/ProfileAvatar";
 import ProfilePhotoManager from "../components/common/ProfilePhotoManager";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
+import { countryStateOptions } from "../data/countryStates";
 
 type TrainerType = "INTERNAL" | "EXTERNAL" | "FREELANCE";
 type Proficiency = "BEGINNER" | "INTERMEDIATE" | "ADVANCED" | "EXPERT";
@@ -101,11 +103,11 @@ interface TrainerForm {
 }
 const emptyForm: TrainerForm = {
   full_name: "", email: "", phone: "", alternate_phone: "",
-  city: "", state: "", country: "", address: "",
-  organisation: "", designation: "", trainer_type: "EXTERNAL",
+  city: "", state: "Maharashtra", country: "India", address: "",
+  organisation: "IOFT", designation: "", trainer_type: "EXTERNAL",
   qualification: "", experience_years: "0", bio: "", user_id: "",
 };
-const PAGE_SIZE = 50;
+  const PAGE_SIZE = 50;
 const days: Day[] = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
 const documentTypes: TrainerDocumentType[] = ["RESUME", "QUALIFICATION_CERTIFICATE", "PROFESSIONAL_CERTIFICATION", "OTHER"];
 const inputClass = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
@@ -154,9 +156,7 @@ export default function Trainers() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Trainer | null>(null);
   const [form, setForm] = useState<TrainerForm>(emptyForm);
-  const [createLinkedUser, setCreateLinkedUser] = useState(false);
-  const [linkedUserPassword, setLinkedUserPassword] = useState("");
-  const [linkedUserPasswordConfirmation, setLinkedUserPasswordConfirmation] = useState("");
+  const selectedCountryStates: readonly string[] = countryStateOptions.find((item) => item.name === form.country)?.states || [];
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState<Trainer | null>(null);
   const profileRequestId = useRef(0);
@@ -232,6 +232,8 @@ export default function Trainers() {
     finally { setLoading(false); }
   }, [page, search, typeFilter, statusFilter, locationFilter, skillFilter, domainFilter, availabilityFilter, minExperience, maxExperience, sortBy, sortOrder, isTrainerSelfService]);
 
+  useAutoRefresh(fetchTrainers);
+
   useEffect(() => { void Promise.resolve().then(fetchTrainers); }, [fetchTrainers]);
 
   const fetchAvailableUsers = useCallback(async (currentTrainerId?: number) => {
@@ -252,9 +254,6 @@ export default function Trainers() {
   function openCreate() {
     if (!canManage) return;
     setEditing(null); setForm(emptyForm); setShowForm(true);
-    setCreateLinkedUser(false);
-    setLinkedUserPassword("");
-    setLinkedUserPasswordConfirmation("");
     void fetchAvailableUsers();
   }
   function openEdit(trainer: Trainer) {
@@ -271,9 +270,6 @@ export default function Trainers() {
       user_id: trainer.user_id == null ? "" : String(trainer.user_id),
     });
     setShowForm(true);
-    setCreateLinkedUser(false);
-    setLinkedUserPassword("");
-    setLinkedUserPasswordConfirmation("");
     void fetchAvailableUsers(trainer.id);
   }
   async function submitTrainer(event: FormEvent) {
@@ -296,8 +292,6 @@ export default function Trainers() {
       experience_years: Number(form.experience_years || 0),
       bio: form.bio.trim() || null,
       user_id: form.user_id ? Number(form.user_id) : null,
-      create_linked_user: !editing && createLinkedUser,
-      linked_user_password: !editing && createLinkedUser ? linkedUserPassword : null,
     };
     try {
       if (editing) await api.put(`/trainers/${editing.id}`, payload);
@@ -712,60 +706,49 @@ export default function Trainers() {
 
       {showForm && <Modal title={editing ? "Edit trainer profile" : "Add trainer"} onClose={() => setShowForm(false)}>
         <form onSubmit={submitTrainer} className="space-y-4">
+          <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Trainer type *">
+                <select required className={inputClass} value={form.trainer_type} onChange={(e) => {
+                  const trainerType = e.target.value as TrainerType;
+                  setForm((current) => ({ ...current, trainer_type: trainerType, user_id: "", ...(trainerType === "INTERNAL" ? { full_name: "", email: "" } : {}) }));
+                }}>
+                  <option value="INTERNAL">Internal</option><option value="EXTERNAL">External</option><option value="FREELANCE">Freelance</option>
+                </select>
+              </Field>
+              {form.trainer_type === "INTERNAL" && <Field label="Link CRM trainer account *">
+                <select required className={inputClass} value={form.user_id} disabled={usersLoading} onChange={(e) => {
+                  const userId = e.target.value;
+                  const linked = availableUsers.find((u) => String(u.id) === userId);
+                  setForm((current) => ({ ...current, user_id: userId, full_name: linked?.full_name || current.full_name, email: linked?.email || current.email }));
+                }}>
+                  <option value="">{usersLoading ? "Loading trainer accounts..." : "Select an existing CRM trainer account"}</option>
+                  {availableUsers.map((user) => <option key={user.id} value={user.id}>{user.full_name} — {user.email}</option>)}
+                </select>
+                {!usersLoading && availableUsers.length === 0 && <p className="mt-1 text-xs text-amber-700">No eligible unlinked active TRAINER accounts are available.</p>}
+              </Field>}
+            </div>
+          </section>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Full name *"><input required minLength={2} maxLength={150} className={inputClass} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
-            <Field label="Trainer type *"><select className={inputClass} value={form.trainer_type} onChange={(e) => {
-              const trainerType = e.target.value as TrainerType;
-              setForm((current) => ({ ...current, trainer_type: trainerType }));
-            }}><option value="INTERNAL">Internal</option><option value="EXTERNAL">External</option><option value="FREELANCE">Freelance</option></select></Field>
-            <Field label="Email"><input type="email" className={inputClass} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-            <Field label="Primary contact number"><input type="tel" minLength={7} maxLength={20} className={inputClass} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
-            <Field label="Alternate contact number"><input type="tel" minLength={7} maxLength={20} className={inputClass} value={form.alternate_phone} onChange={(e) => setForm({ ...form, alternate_phone: e.target.value })} /></Field>
+            <Field label="Full name *"><input required minLength={4} maxLength={25} className={inputClass} value={form.full_name} readOnly={form.trainer_type === "INTERNAL" && Boolean(form.user_id)} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></Field>
+            <Field label="Email *"><input required type="email" className={inputClass} value={form.email} readOnly={form.trainer_type === "INTERNAL" && Boolean(form.user_id)} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+            <Field label="Contact number *"><input required type="tel" inputMode="numeric" pattern="[0-9]{10}" minLength={10} maxLength={10} className={inputClass} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^0-9]/g, "").slice(0, 10) })} /></Field>
+            <Field label="Country *"><select required className={inputClass} value={form.country} onChange={(e) => {
+              const country = e.target.value;
+              const states: readonly string[] = countryStateOptions.find((item) => item.name === country)?.states || [];
+              setForm((current) => ({ ...current, country, state: states.includes(current.state) ? current.state : (country === "India" && states.includes("Maharashtra") ? "Maharashtra" : "") }));
+            }}>{countryStateOptions.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></Field>
+            <Field label="State *"><select required className={inputClass} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })}><option value="">Select state</option>{selectedCountryStates.map((state) => <option key={state} value={state}>{state}</option>)}</select></Field>
+            <Field label="Current organisation *"><input required minLength={2} maxLength={200} className={inputClass} value={form.organisation} onChange={(e) => setForm({ ...form, organisation: e.target.value })} /></Field>
+            <Field label="Designation *"><input required minLength={2} maxLength={150} className={inputClass} value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} /></Field>
             <Field label="City"><input maxLength={100} className={inputClass} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></Field>
-            <Field label="State"><input maxLength={100} className={inputClass} value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} /></Field>
-            <Field label="Country"><input maxLength={100} className={inputClass} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} /></Field>
-            <Field label="Current organisation"><input maxLength={200} className={inputClass} value={form.organisation} onChange={(e) => setForm({ ...form, organisation: e.target.value })} /></Field>
-            <Field label="Designation"><input maxLength={150} className={inputClass} value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} /></Field>
+            <Field label="Alternate contact number"><input type="tel" inputMode="numeric" pattern="[0-9]{10}" minLength={10} maxLength={10} className={inputClass} value={form.alternate_phone} onChange={(e) => setForm({ ...form, alternate_phone: e.target.value.replace(/[^0-9]/g, "").slice(0, 10) })} /></Field>
             <Field label="Qualification"><input maxLength={255} className={inputClass} value={form.qualification} onChange={(e) => setForm({ ...form, qualification: e.target.value })} /></Field>
             <Field label="Experience (years)"><input type="number" min="0" step="1" className={inputClass} value={form.experience_years} onChange={(e) => setForm({ ...form, experience_years: e.target.value })} /></Field>
-            <Field label="Linked CRM Trainer Account (optional)">
-                <select
-                  className={inputClass}
-                  value={form.user_id}
-                  onChange={(e) => setForm((current) => ({ ...current, user_id: e.target.value }))}
-                  disabled={usersLoading || (!editing && createLinkedUser)}
-                >
-                  <option value="">{usersLoading ? "Loading eligible trainer accounts..." : "No linked account"}</option>
-                  {availableUsers.map((user) => (
-                    <option key={user.id} value={user.id}>
-                      {user.full_name} — {user.email} (ID: {user.id})
-                    </option>
-                  ))}
-                </select>
-                {!usersLoading && availableUsers.length === 0 && (
-                  <p className="mt-1 text-xs text-slate-500">No unlinked active TRAINER accounts are available. An account can be linked later.</p>
-                )}
-              </Field>
-            {!editing && userRole === "ADMIN" && (
-              <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                  <input type="checkbox" checked={createLinkedUser} onChange={(e) => {
-                    setCreateLinkedUser(e.target.checked);
-                    if (e.target.checked) setForm((current) => ({ ...current, user_id: "" }));
-                  }} />
-                  Create a new CRM TRAINER account
-                </label>
-                {createLinkedUser && <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <Field label="Temporary password *"><input required minLength={8} maxLength={128} type="password" autoComplete="new-password" className={inputClass} value={linkedUserPassword} onChange={(e) => setLinkedUserPassword(e.target.value)} /></Field>
-                  <Field label="Confirm password *"><input required minLength={8} maxLength={128} type="password" autoComplete="new-password" className={inputClass} value={linkedUserPasswordConfirmation} onChange={(e) => setLinkedUserPasswordConfirmation(e.target.value)} /></Field>
-                  <p className="text-xs text-slate-500 sm:col-span-2">The account uses the trainer's email and is assigned the TRAINER role. The user should change this password after first login.</p>
-                </div>}
-              </div>
-            )}
           </div>
           <Field label="Complete address"><textarea rows={3} maxLength={5000} className={inputClass} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
           <Field label="Professional summary"><textarea rows={3} maxLength={10000} className={inputClass} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} /></Field>
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">Cancel</button><button disabled={saving || (!editing && createLinkedUser && (!form.email.trim() || linkedUserPassword !== linkedUserPasswordConfirmation))} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving ? "Saving…" : editing ? "Save changes" : "Create trainer"}</button></div>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">Cancel</button><button disabled={saving || (form.trainer_type === "INTERNAL" && !form.user_id)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving ? "Saving…" : editing ? "Save changes" : "Create trainer"}</button></div>
         </form>
       </Modal>}
 
@@ -825,7 +808,7 @@ export default function Trainers() {
           </section>
           <div className="grid gap-6 border-t border-slate-100 pt-5 lg:grid-cols-2">
             <div><h4 className="font-semibold text-slate-900">Skills &amp; proficiency</h4>
-              {canManage && <form onSubmit={addSkill} className="mt-3 grid gap-2 sm:grid-cols-2"><input required minLength={2} maxLength={150} className={inputClass + " mt-0"} placeholder="e.g. Python, AI, Robotics" value={skillName} onChange={(e) => setSkillName(e.target.value)} /><input minLength={2} maxLength={150} className={inputClass + " mt-0"} placeholder="Technical domain" value={skillDomain} onChange={(e) => setSkillDomain(e.target.value)} /><select className={inputClass + " mt-0"} value={skillLevel} onChange={(e) => setSkillLevel(e.target.value as Proficiency | "")}><option value="">Not specified</option><option value="BEGINNER">Beginner</option><option value="INTERMEDIATE">Intermediate</option><option value="ADVANCED">Advanced</option><option value="EXPERT">Expert</option></select><div className="flex gap-2"><button disabled={savingChild || !selected.is_active} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{editingSkill ? "Save skill" : "Add"}</button>{editingSkill && <button type="button" onClick={cancelSkillEdit} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700">Cancel</button>}</div></form>}
+              {canManage && <form onSubmit={addSkill} className="mt-3 grid gap-2 sm:grid-cols-2"><input required minLength={4} maxLength={25} className={inputClass + " mt-0"} placeholder="e.g. Python, AI, Robotics" value={skillName} onChange={(e) => setSkillName(e.target.value)} /><input minLength={4} maxLength={25} className={inputClass + " mt-0"} placeholder="Technical domain" value={skillDomain} onChange={(e) => setSkillDomain(e.target.value)} /><select className={inputClass + " mt-0"} value={skillLevel} onChange={(e) => setSkillLevel(e.target.value as Proficiency | "")}><option value="">Not specified</option><option value="BEGINNER">Beginner</option><option value="INTERMEDIATE">Intermediate</option><option value="ADVANCED">Advanced</option><option value="EXPERT">Expert</option></select><div className="flex gap-2"><button disabled={savingChild || !selected.is_active} className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{editingSkill ? "Save skill" : "Add"}</button>{editingSkill && <button type="button" onClick={cancelSkillEdit} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700">Cancel</button>}</div></form>}
               <div className="mt-3 space-y-2">{skills.length ? skills.map((s) => <div key={s.id} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2"><div><p className="text-sm font-medium text-slate-800">{s.skill_name}</p><p className="text-xs text-slate-500">{s.technical_domain ? `${s.technical_domain} · ` : ""}{s.proficiency_level ? titleCase(s.proficiency_level) : "Level not specified"}</p></div>{canManage && <div className="flex gap-3"><button disabled={!selected.is_active} onClick={() => editSkill(s)} className="text-xs font-medium text-blue-600 disabled:opacity-40">Edit</button><button onClick={() => void removeSkill(s)} className="text-xs font-medium text-red-600">Remove</button></div>}</div>) : <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">No skills added yet.</p>}</div>
             </div>
             <div><h4 className="font-semibold text-slate-900">Weekly availability</h4>
