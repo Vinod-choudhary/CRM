@@ -450,6 +450,15 @@ from app.modules.search.routes import (
 
 from app.modules.agreements.routes import router as agreements_router
 
+# -------------------------------------------------------------
+# WHATSAPP WEBHOOK MODULE
+# -------------------------------------------------------------
+
+from app.modules.whatsapp.webhook import (
+    router as whatsapp_webhook_router,
+)
+
+
 
 # =============================================================
 # 10. CENTRAL API ROUTER REGISTRY
@@ -515,6 +524,9 @@ API_ROUTERS = [
 
     # Notifications
     notifications_router,
+
+    # WhatsApp Webhooks
+    whatsapp_webhook_router,
 
     # Lead Conversion
     lead_conversion_router,
